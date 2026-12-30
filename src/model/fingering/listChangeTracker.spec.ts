@@ -1,3 +1,4 @@
+import { createRandom } from '@/model/fingering/testUtils';
 import { describe, expect, it } from 'vitest';
 
 import { ListChangesTracker, ListChangesTrackerWithPlaceholders } from '@/model/fingering/listChangeTracker';
@@ -554,6 +555,43 @@ describe('ListChangesTracker', () => {
           [3, 3, 4],
           [4, 4, 5]
         ]);
+      });
+
+    });
+
+    describe('->updateList() to the value of a neighbour', () => {
+
+      it('should drop the change when a value becomes equal to the next value', () => {
+
+        const tracker = new ListChangesTrackerWithPlaceholders<number | null>([1, 2, null, 3]);
+
+        const updates = tracker.updateList(0, 2);
+        expect(updates).toEqual([
+          { type: "remove", index: 1, change: [1, 2] }
+        ]);
+        expect(tracker.getList()).toEqual([2, 2, 2, 3]);
+        expect(tracker.getChanges()).toEqual([[3, 2, 3]]);
+
+      });
+
+      it('should match a tracker built from scratch after any sequence of updates', () => {
+
+        const random = createRandom(1);
+        const randomValue = () => [null, null, 1, 2, 3][Math.floor(random() * 5)];
+
+        for (let i = 0; i < 300; i++) {
+          const list = Array.from({ length: 6 }, randomValue);
+          const tracker = new ListChangesTrackerWithPlaceholders<number | null>([...list]);
+          for (let j = 0; j < 10; j++) {
+            const index = Math.floor(random() * list.length);
+            list[index] = randomValue();
+            tracker.updateList(index, list[index]);
+            const expected = new ListChangesTrackerWithPlaceholders<number | null>([...list]);
+            expect(tracker.getList()).toEqual(expected.getList());
+            expect(tracker.getChanges()).toEqual(expected.getChanges());
+          }
+        }
+
       });
 
     });

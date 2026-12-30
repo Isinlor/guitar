@@ -121,61 +121,36 @@ export class ListChangesTrackerWithPlaceholders<T> extends ListChangesTracker<T 
 
   updateList(listIndex: number, to: T | null): ListChangesUpdate<T | null>[] {
 
-    const updates: ListChangesUpdate<T | null>[] = [];
-
     this.primaryTracker.updateList(listIndex, to);
 
-    if (to !== null) {
+    // A placeholder takes the value of the closest preceding element.
+    const previous = listIndex > 0 ? this.getValue(listIndex - 1) ?? null : null;
+    const value = to ?? previous;
 
-      const prev = listIndex > 0 ? this.getValue(listIndex - 1) : undefined;
-      const nextChange = this.primaryTracker.getChangeAfter(listIndex);
-      const endOfPlaceholdersChange = nextChange && nextChange[2] === null ?
-        this.primaryTracker.getChangeAfter(nextChange[0]) : undefined;
-  
-      if (listIndex === 0) this.initialValue = to;
-    
-      if (prev !== undefined) {
-        updates.push(...this.updateChange(listIndex, prev, to));
-      }
-  
-      if (nextChange) {
-        updates.push(...this.updateChange(nextChange[0], to, nextChange[2] !== null ? nextChange[2] : to));
-      }
-  
-      if (endOfPlaceholdersChange) {
-        updates.push(...this.updateChange(endOfPlaceholdersChange[0], to, endOfPlaceholdersChange[2]));
-      }
+    if (listIndex === 0) this.initialValue = value;
 
-    } else {
+    const updates: ListChangesUpdate<T | null>[] = [];
 
-      const prev = listIndex > 0 ? this.getValue(listIndex - 1) : undefined;
-      const nextChange = this.primaryTracker.getChangeAfter(listIndex);
-      const endOfPlaceholdersChange = nextChange && nextChange[2] === null ?
-        this.primaryTracker.getChangeAfter(nextChange[0]) : undefined;
-  
-      if (listIndex === 0) this.initialValue = to;
-    
-      if (prev !== undefined) {
-        updates.push(...this.updateChange(listIndex, prev, prev));
-      }
-  
-      if (nextChange && nextChange[2] == null) {
-        
-        updates.push(...this.updateChange(nextChange[0], null, null));
+    if (listIndex > 0) {
+      updates.push(...this.updateChange(listIndex, previous, value));
+    }
 
-        if (endOfPlaceholdersChange) {
-          updates.push(...this.updateChange(endOfPlaceholdersChange[0], prev ?? null, endOfPlaceholdersChange[2]));
-        }
-
-      }
-
-      if (nextChange && nextChange[2] !== null) {
-        updates.push(...this.updateChange(nextChange[0], prev ?? null, nextChange[2]));
-      }
-
+    // Placeholders directly after the index follow its value,
+    // so the next change can only happen at the next actual value.
+    const nextValueIndex = this.getNextValueIndex(listIndex);
+    if (nextValueIndex !== undefined) {
+      const nextValue = this.primaryTracker.getValue(nextValueIndex) ?? null;
+      updates.push(...this.updateChange(nextValueIndex, value, nextValue));
     }
 
     return updates;
+  }
+
+  private getNextValueIndex(listIndex: number): number | undefined {
+    const next = listIndex + 1;
+    if (next >= this.length) return undefined;
+    if (this.primaryTracker.getValue(next) !== null) return next;
+    return this.primaryTracker.getChangeAfter(next)?.[0];
   }
 
   getListWithPlaceholders(): (T | null | undefined)[] {

@@ -55,26 +55,31 @@ export class FingersCrossingPenalty implements SoftConstraint<Fingering>, TrackS
 
 export class HandMovementPenalty implements SoftConstraint<Fingering>, TrackState<Fingering> {
 
-  private changeTracker: ListChangesTracker<number>;
+  private changeTracker: ListChangesTrackerWithPlaceholders<number>;
 
   private penalty: number = 0;
   private movement: number = 0;
 
   constructor(trackFingering: TrackFingering) {
-    this.changeTracker = new ListChangesTracker(
+    this.changeTracker = new ListChangesTrackerWithPlaceholders(
       trackFingering.map(({ fingering }) => this.getHandPosition(fingering))
     );
     this.calculateInitialPenalty();
   }
 
   private calculateInitialPenalty(): void {
-    this.movement = this.changeTracker.getChanges().length;
     this.changeTracker.getChanges().forEach(([, previous, next]) => {
+      if (previous === null || next === null) return;
+      this.movement += 1;
       this.penalty += this.getChangePenalty(previous, next);
     });
   }
 
-  getHandPosition(fingering: Fingering): number {
+  /**
+   * Open strings don't involve the fretting hand, so they don't define its position.
+   */
+  getHandPosition(fingering: Fingering): number | null {
+    if (fingering.fret === 0) return null;
     return fingering.fret - fingering.finger + 1;
   }
 
@@ -87,6 +92,7 @@ export class HandMovementPenalty implements SoftConstraint<Fingering>, TrackStat
     const updates = this.changeTracker.updateList(index, newPosition);
     updates.forEach(({ type, change }) => {
       const [previous, next] = change;
+      if (previous === null || next === null) return;
       if (type === "add") {
         this.movement += 1;
         this.penalty += this.getChangePenalty(previous, next);
@@ -121,21 +127,11 @@ export class FingerStringJumpingPenalty implements SoftConstraint<Fingering> {
   }
 
   private initializeFingerStringChanges(trackFingering: TrackFingering): void {
-    const fingerPositionsAcrossTrack: (number | null)[][] = [[], [], [], [],];
-    const fingersPositions: Record<number, number | null> = {
-      1: null, 2: null, 3: null, 4: null,
-    };
-    trackFingering.forEach(({ fingering }) => {
-      const { finger, string } = fingering;
-      const currentFingerPositions = { ...fingersPositions };
-      currentFingerPositions[finger] = string;
-      Object.values(currentFingerPositions).forEach((string, finger) => {
-        fingerPositionsAcrossTrack[finger].push(string);
-      });
-    });
-    fingerPositionsAcrossTrack.forEach((strings, finger) => {
-      finger = finger + 1; // 0 index to 1 index
-      this.stringChangeTrackerPerFinger[finger] = new ListChangesTrackerWithPlaceholders(strings);
+    // Open strings (finger 0) don't involve any fretting finger.
+    [1, 2, 3, 4].forEach((finger) => {
+      this.stringChangeTrackerPerFinger[finger] = new ListChangesTrackerWithPlaceholders(
+        trackFingering.map(({ fingering }) => fingering.finger === finger ? fingering.string : null)
+      );
     });
     Object.values(this.stringChangeTrackerPerFinger).forEach((tracker, finger) => {
       finger = finger + 1; // 0 index to 1 index
@@ -152,21 +148,16 @@ export class FingerStringJumpingPenalty implements SoftConstraint<Fingering> {
       return; // No change, exit early
     }
 
-    const newFingerTracker = this.stringChangeTrackerPerFinger[newState.finger];
-
-    if (oldState.finger !== newState.finger) {
-      
+    if (oldState.finger !== 0 && oldState.finger !== newState.finger) {
       const oldFingerTracker = this.stringChangeTrackerPerFinger[oldState.finger];
-
       this.updatePenalty(oldState.finger, oldFingerTracker.updateList(index, null));
-      this.updatePenalty(newState.finger, newFingerTracker.updateList(index, newState.string));
-      
-      return;
-
     }
 
-    this.updatePenalty(newState.finger, newFingerTracker.updateList(index, newState.string));
-    
+    if (newState.finger !== 0) {
+      const newFingerTracker = this.stringChangeTrackerPerFinger[newState.finger];
+      this.updatePenalty(newState.finger, newFingerTracker.updateList(index, newState.string));
+    }
+
   }
 
   private updatePenalty(finger: number, updates: ListChangesUpdate<number | null>[]) {

@@ -119,14 +119,15 @@ export function slidingWindowExhaustiveSearch(
 
   trackFingering = [...trackFingering];
 
-  for (let i = 0; i < trackFingering.length - windowSize; i += windowStep) {
+  for (let i = 0; i < trackFingering.length; i += windowStep) {
     let trackFingeringWindow = trackFingering.slice(i, i + windowSize);
-    trackFingeringWindow = exhaustiveSearch(trackFingeringWindow, depth, i === 0 ? 0 : staticContextSize - 1, windowSize);
+    trackFingeringWindow = exhaustiveSearch(trackFingeringWindow, depth, i === 0 ? 0 : staticContextSize - 1, trackFingeringWindow.length);
     const trackFingeringCandidate = [...trackFingering];
     trackFingeringCandidate.splice(i, windowSize, ...trackFingeringWindow);
     if (computeComplexity(trackFingeringCandidate) <= computeComplexity(trackFingering)) {
       trackFingering = trackFingeringCandidate;
     }
+    if (i + windowSize >= trackFingering.length) break; // this window reached the end of the track
   }
 
   return trackFingering;

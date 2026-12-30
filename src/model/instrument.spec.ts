@@ -130,6 +130,20 @@ describe('Instrument', () => {
         [40, [{ string: 6, fret: 0, finger: 0 }]],
       ]));
     });
+
+    it('should extend the fret range to fit all requested fingers', () => {
+      const instrument = Instrument.guitar();
+      const alternatives = instrument.getCompactFingeringAlternativesForNotes([41, 44], [1, 2, 3, 4]);
+      const frets = alternatives.get(44)!.map(({ fret }) => fret);
+      expect(new Set(frets)).toEqual(new Set([4]));
+      expect(alternatives.get(41)!.map(({ finger }) => finger)).toEqual([1, 2, 3, 4]);
+    });
+
+    it('should stop extending the fret range at the last fret', () => {
+      const instrument = Instrument.kantele();
+      const alternatives = instrument.getCompactFingeringAlternativesForNotes([55], [1, 2, 3, 4]);
+      expect(alternatives.get(55)).toEqual([{ string: 15, fret: 0, finger: 0 }]);
+    });
     
   });
 
@@ -194,6 +208,26 @@ describe('Instrument', () => {
       ]);
 
       expect(transpositions).toEqual([-4, 1]);
+
+    });
+
+    it('should skip transpositions with notes missing on the instrument', () => {
+
+      const instrument = Instrument.kantele();
+      const transpositions = instrument.findTranspositionsWithSmallestFretRange([
+        55, 57, 58, 60, 62, 63, 65, 67
+      ]);
+
+      expect(transpositions).toEqual([4]);
+
+    });
+
+    it('should report when no transposition is playable', () => {
+
+      const instrument = Instrument.kantele();
+
+      expect(() => instrument.findTranspositionsWithSmallestFretRange([60, 61, 62, 63]))
+        .toThrow('No transposition makes notes 60,61,62,63 playable on the kantele!');
 
     });
 

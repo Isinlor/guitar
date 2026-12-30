@@ -1,4 +1,4 @@
-import { FingersCrossingPenalty, HandMovementPenalty, SimpleSoftConstraint } from "@/model/fingering/constraints";
+import { FingersCrossingPenalty, FingerStringJumpingPenalty, HandMovementPenalty, SimpleSoftConstraint } from "@/model/fingering/constraints";
 import { CountFrets, CountLessUsedFingeringsPerNote, CountUniqueFingerings, CountUniqueFretFinger, HighFingers, HighFrets } from "@/model/fingering/counters";
 import { CompositeSoftConstraint, SoftConstraint, WeightedSoftConstraint } from "@/model/fingering/types";
 import { Fingering, MidiNote, TrackFingering } from "../types";
@@ -107,9 +107,11 @@ export function fingerVelocityPenalty(trackFingering: TrackFingering) {
     const nextFingering = trackFingering[i + 1].fingering;
     if (currentFingering.fret === 0 || nextFingering.fret === 0) continue;
     if (currentFingering.finger !== nextFingering.finger) continue;
-    const distance = Math.abs(currentFingering.fret - nextFingering.fret) * 5 + Math.abs(currentFingering.string - nextFingering.string);
     const time = trackFingering[i + 1].startTimeMs - trackFingering[i].startTimeMs;
-    penalty += distance / time;
+    // Simultaneous notes on the same fret are a barre or a duplicated note; the finger doesn't move.
+    if (time === 0 && currentFingering.fret === nextFingering.fret) continue;
+    const distance = Math.abs(currentFingering.fret - nextFingering.fret) * 5 + Math.abs(currentFingering.string - nextFingering.string);
+    penalty += distance / Math.max(time, 1);
   }
   return Math.ceil(penalty * 1000);
 }
@@ -119,6 +121,7 @@ export function fingerStringJumpingPenalty(trackFingering: TrackFingering) {
   const fingersPositions: Record<number, { string: number }> = {};
   trackFingering.forEach((noteEvent) => {
     const { finger, string } = noteEvent.fingering;
+    if (finger === 0) return; // open strings don't involve any fretting finger
     const previousFingerPosition = fingersPositions[finger];
     if (previousFingerPosition) {
       penalty += Math.abs(string - previousFingerPosition.string);
@@ -133,23 +136,11 @@ export function fingerStringJumpingPenalty(trackFingering: TrackFingering) {
 export function handMovementPenalty(trackFingering: TrackFingering) {
   let penalty = 0;
   let movement = 0;
-  for (let i = 0; i < trackFingering.length - 1; i++) {
-    let currentFingering = trackFingering[i].fingering;
-    let nextFingering = trackFingering[i + 1].fingering;
-    if (currentFingering.fret === 0 || nextFingering.fret === 0) {
-      let j = 1;
-      while (currentFingering.fret === 0 && i - j >= 0) {
-        currentFingering = trackFingering[i - j].fingering;
-        j++;
-      }
-      let k = 2 
-      while (nextFingering.fret === 0 && i + k < trackFingering.length) {
-        nextFingering = trackFingering[i + k].fingering;
-        k++;
-      }
-      // we have open notes at the edge of the track; no penalty for that
-      if (currentFingering.fret === 0 || nextFingering.fret === 0) continue;
-    }
+  // Open strings don't involve the fretting hand, so only fretted notes can move it.
+  const fretted = trackFingering.filter(({ fingering }) => fingering.fret !== 0);
+  for (let i = 0; i < fretted.length - 1; i++) {
+    const currentFingering = fretted[i].fingering;
+    const nextFingering = fretted[i + 1].fingering;
     const fretChange = nextFingering.fret - currentFingering.fret;
     const fingerChange = nextFingering.finger - currentFingering.finger;
     if (fretChange === fingerChange) continue;
@@ -227,7 +218,7 @@ export function setupSoftConstraints(trackFingering: TrackFingering): SoftConstr
     new WeightedSoftConstraint(new CountUniqueFingerings(trackFingering), 5),
     new WeightedSoftConstraint(new FingersCrossingPenalty(trackFingering), 100),
     new WeightedSoftConstraint(new SimpleSoftConstraint((trackFingering: TrackFingering) => fingerVelocityPenalty(trackFingering), trackFingering), 1),
-    new WeightedSoftConstraint(new SimpleSoftConstraint((trackFingering: TrackFingering) => fingerStringJumpingPenalty(trackFingering), trackFingering), 1),
+    new WeightedSoftConstraint(new FingerStringJumpingPenalty(trackFingering), 1),
     new WeightedSoftConstraint(new HandMovementPenalty(trackFingering), 10)
   ];
   return new CompositeSoftConstraint(softConstraints);

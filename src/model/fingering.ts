@@ -18,14 +18,15 @@ console.log(midi.tracks.map(track => `${track.name} - ${track.instrument.name} -
 
 const track = midi.tracks.filter(track => track.notes.length > 0)[0];
 
-const noteEvents = getNoteEvents(track);
-const originalNotes = getUniqueNotes(noteEvents);
+const originalNotes = getUniqueNotes(getNoteEvents(track));
 
 const instrument = Instrument.guitar();
 
 const transposition = instrument.findLowestTranspositionWithSmallestFretRange(originalNotes);
 
 transpose(track, transposition);
+
+const noteEvents = getNoteEvents(track);
 
 // adjust instrument to Acoustic Guitar (nylon)
 track.instrument.number = 24;

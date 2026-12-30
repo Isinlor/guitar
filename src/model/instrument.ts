@@ -213,11 +213,13 @@ export class Instrument {
     // Increase the highest fret needed to allow for the smallest needed fret range
     // If the needed fret range is 2 - 2, and the smallest needed fret range is 3
     // We decrease min fret needed until fret 1 is included and then we include higher frets
-    while (range < smallestNeededFretRange) {
+    while (maxFretNeeded - Math.max(minFretNeeded, 1) + 1 < smallestNeededFretRange) {
       if (minFretNeeded > 1) {
         minFretNeeded--;
-      } else {
+      } else if (maxFretNeeded < this.fretsAmount) {
         maxFretNeeded++;
+      } else {
+        break; // the instrument has no more frets
       }
     }
 
@@ -300,11 +302,15 @@ export class Instrument {
 
     notes = [...new Set(notes)]; // remove duplicates
 
+    const playableNotes = new Set(this.midiNotes);
+
     let transpositionsWithSmallestFretRange: number[] = [];
     let smallestFoundFretRange = Infinity;
     for (const transposition of this.getAllPossibleTranspositions(notes)) {
       
       const transposedNotes = notes.map(note => note + transposition);
+      if (!transposedNotes.every(note => playableNotes.has(note))) continue;
+
       const fretRanges = this.getViableFretRangesForNotes(transposedNotes);
       const smallestFretRange = Math.min(...fretRanges.map(({ range }) => range));
       
@@ -316,6 +322,10 @@ export class Instrument {
       }
       
     }
+
+    if (transpositionsWithSmallestFretRange.length === 0) throw new Error(
+      `No transposition makes notes ${notes} playable on the ${this.name}!`
+    );
 
     return transpositionsWithSmallestFretRange;
     

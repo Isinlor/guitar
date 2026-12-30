@@ -11,11 +11,8 @@ export function writeMidiFile(midi: Midi, filename: string) {
 }
 
 export function transpose(track: Track, transposition: number) {
-  return track.notes.map(note => {
-    return {
-      ...note,
-      midi: note.midi + transposition
-    }
+  track.notes.forEach(note => {
+    note.midi += transposition;
   });
 }
 
