@@ -1,9 +1,7 @@
-import { makeRandomTrackFingering } from './fingering/fingering';
-import { computeComplexity } from './fingering/penalties';
-import { exhaustiveSearch, iterativeLocalSearch, localSearchTrackFingering, slidingWindowExhaustiveSearch } from './fingering/search';
 import { Instrument } from './instrument';
 import { readMidiFile, transpose, writeMidiFile, getNoteEvents } from './midi';
-import { getUniqueNotes, getNoteEventsWithFingeringAlternatives } from './fingering/fingering';
+import { getUniqueNotes } from './fingering/fingering';
+import { computeFingeringCost, solveFingering } from './fingering/solver';
 import fs from 'fs';
 import { Midi } from '@tonejs/midi';
 
@@ -31,41 +29,13 @@ const noteEvents = getNoteEvents(track);
 // adjust instrument to Acoustic Guitar (nylon)
 track.instrument.number = 24;
 
-const notes = getUniqueNotes(noteEvents);
+const trackFingering = solveFingering(instrument, noteEvents);
 
-const fingeringAlternatives = instrument.getCompactFingeringAlternativesForNotes(notes);
-
-const totalNumberOfPossibleFingerings = [...fingeringAlternatives.values()].flatMap(a => a).length;
-
-const noteEventsWithStringFretAlternatives = getNoteEventsWithFingeringAlternatives(noteEvents, fingeringAlternatives);
-
-const randomTrackFingering = makeRandomTrackFingering(noteEventsWithStringFretAlternatives);
-
-let bestTrackFingering = randomTrackFingering;
-
-const localSearchSteps = Math.round(20000 * (bestTrackFingering.length / 67) * (totalNumberOfPossibleFingerings / 26));
-
-console.log('localSearchSteps', localSearchSteps);
-
-bestTrackFingering = iterativeLocalSearch(randomTrackFingering, 10, Math.round(localSearchSteps / 10), 5);
-
-console.log('complexity', computeComplexity(bestTrackFingering));
-
-bestTrackFingering = localSearchTrackFingering(bestTrackFingering, localSearchSteps, 3);
-
-console.log('complexity', computeComplexity(bestTrackFingering));
-
-bestTrackFingering = slidingWindowExhaustiveSearch(bestTrackFingering);
-
-console.log('complexity', computeComplexity(bestTrackFingering));
-
-bestTrackFingering = exhaustiveSearch(bestTrackFingering, 1);
-
-console.log('complexity', computeComplexity(bestTrackFingering));
+console.log('cost', computeFingeringCost(instrument, trackFingering));
 
 fs.writeFileSync(
-  `${filename}-${instrument.name}-${computeComplexity(bestTrackFingering)}.json`,
-  JSON.stringify(bestTrackFingering, null, 2)
+  `${filename}-${instrument.name}.json`,
+  JSON.stringify(trackFingering, null, 2)
 );
 
 const newMidi = new Midi();

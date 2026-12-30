@@ -4,7 +4,7 @@ import { frequencyFromNoteNumber, noteNumberFromFrequency } from '@/model/midi';
 import AutoCorrelateWorker from '@/model/worker/autocorrelateWorker?worker';
 import { useRafFn, useWindowSize } from '@vueuse/core';
 import { computed, ref, watch, watchEffect } from 'vue';
-import { NoteEvent, NoteEventWithFingeringAndAlternatives, TrackFingeringWithAlternatives } from '../model/types';
+import { NoteEvent, NoteEventWithFingering, TrackFingering } from '../model/types';
 
 const windowSize = useWindowSize();
 
@@ -14,11 +14,11 @@ const offset = 200;
 
 // define music props Vue
 const props = defineProps<{
-  music: TrackFingeringWithAlternatives,
+  music: TrackFingering,
   instrument: { strings: number, frets: number }
 }>();
 
-const music = computed(() => props.music.map((tab: NoteEventWithFingeringAndAlternatives) => {
+const music = computed(() => props.music.map((tab: NoteEventWithFingering) => {
   return {
     ...tab,
     startTimeMs: tab.startTimeMs + 5000,
@@ -33,7 +33,7 @@ const tabsGroupedByStrings = computed(() => {
     }
     acc[tab.fingering.string].push(tab);
     return acc;
-  }, {} as Record<string, (NoteEventWithFingeringAndAlternatives & { success?: boolean })[]>);
+  }, {} as Record<string, (NoteEventWithFingering & { success?: boolean })[]>);
 });
 
 const maxTimeMs = computed(() => {

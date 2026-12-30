@@ -1,6 +1,6 @@
-import { exhaustiveSearch, iterativeLocalSearch, localSearchTrackFingering, slidingWindowExhaustiveSearch } from '@/model/fingering/search';
+import { solveFingering } from '@/model/fingering/solver';
 import { Instrument } from '@/model/instrument';
-import { Fingering, MidiNote, MidiNoteToFingeringAlternatives, NoteEvent, NoteEventWithFingeringAlternatives } from "@/model/types";
+import { Fingering, MidiNote, MidiNoteToFingeringAlternatives, NoteEvent, NoteEventWithFingeringAlternatives, TrackFingering } from "@/model/types";
 
 export function fingeringToString(fingering: Fingering) {
   return `${fingering.string}:${fingering.fret}:${fingering.finger}`;
@@ -52,31 +52,10 @@ export function makeRandomTrackFingering(noteEvents: NoteEventWithFingeringAlter
   });
 }
 
-export function createTrackFingering(instrument: Instrument, noteEvents: NoteEvent[]) {
+export function createTrackFingering(instrument: Instrument, noteEvents: NoteEvent[]): TrackFingering {
 
   const transposition = instrument.findMostAccurateTranspositionWithSmallestFretRange(getUniqueNotes(noteEvents));
 
-  noteEvents = transpose(noteEvents, transposition);
-  
-  const notes = getUniqueNotes(noteEvents);
+  return solveFingering(instrument, transpose(noteEvents, transposition));
 
-  const fingeringAlternatives = instrument.getCompactFingeringAlternativesForNotes(notes);
-
-  const totalNumberOfPossibleFingerings = [...fingeringAlternatives.values()].flatMap(a => a).length;
-
-  const noteEventsWithStringFretAlternatives = getNoteEventsWithFingeringAlternatives(noteEvents, fingeringAlternatives);
-
-  const randomTrackFingering = makeRandomTrackFingering(noteEventsWithStringFretAlternatives);
-
-  let bestTrackFingering = randomTrackFingering;
-
-  const localSearchSteps = Math.round(20000 * (bestTrackFingering.length / 67) * (totalNumberOfPossibleFingerings / 26));
-
-  bestTrackFingering = iterativeLocalSearch(randomTrackFingering, 10, Math.round(localSearchSteps / 10), 5);
-  bestTrackFingering = localSearchTrackFingering(bestTrackFingering, localSearchSteps, 3);
-  bestTrackFingering = slidingWindowExhaustiveSearch(bestTrackFingering);
-  bestTrackFingering = exhaustiveSearch(bestTrackFingering, 1);
-
-  return bestTrackFingering;
-    
 }
